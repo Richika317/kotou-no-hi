@@ -12,7 +12,7 @@ const TABS: [string, Row[]][] = [
   ['表示', [{ k: 'ui', t: '文字と部品の大きさ', min: .85, max: 1.3, step: .05, f: pct }, { k: 'dot', t: '真ん中の点', sw: true }, { k: 'hint', t: '「拾う」などの案内', sw: true }, { k: 'names', t: '仲間の名前', sw: true }]],
 ];
 /** 元のキー → 説明。元のキーは main.ts の中で使う名前 */
-const ACT: [string, string][] = [['KeyW', '前へ'], ['KeyS', '後ろへ'], ['KeyA', '左へ'], ['KeyD', '右へ'], ['ShiftLeft', '走る'], ['Space', '跳ぶ'], ['KeyE', '拾う・話す・使う'], ['Tab', '持ち物'], ['KeyC', '作る'], ['KeyB', '建築モード'], ['KeyF', '食べる'], ['KeyR', '向きを変える'], ['KeyP', 'メニュー']];
+const ACT: [string, string][] = [['KeyW', '前へ'], ['KeyS', '後ろへ'], ['KeyA', '左へ'], ['KeyD', '右へ'], ['ShiftLeft', '走る'], ['Space', '跳ぶ'], ['KeyE', '拾う・話す・使う'], ['Tab', '持ち物'], ['KeyC', '作る'], ['KeyB', '建築モード'], ['KeyF', '食べる'], ['KeyR', '向きを変える'], ['KeyM', '地図'], ['KeyP', 'メニュー']];
 const NAME: Record<string, string> = { Space: 'スペース', ShiftLeft: '左Shift', ShiftRight: '右Shift', ControlLeft: '左Ctrl', ControlRight: '右Ctrl', AltLeft: '左Alt', AltRight: '右Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Backquote: '半角/全角', CapsLock: 'CapsLock' };
 export const keyName = (c: string) => NAME[c] ?? c.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'テンキー');
 /** 押されたキーを、元のキーの名前に直す。別の動作に取られたキーは効かない */

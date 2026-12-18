@@ -1,7 +1,7 @@
 {
   "name": "kotou",
   "version": "0.1.0",
-  "description": "孤島の灯：ブラウザで遊ぶオープンワールドクラフトサバイバル",
+  "description": "孤島の灯：ブラウザで遊ぶ、大きな島で暮らすクラフトゲーム",
   "scripts": {
     "dev": "node tools/build.mjs --dev",
     "build": "node tools/build.mjs",

@@ -20,12 +20,14 @@
 | `src/sim/inv.ts` | マス目の持ち物 |
 | `src/sim/hearth.ts` | 焚き火、フライパン、鍋 |
 | `src/sim/world.ts` | 島の形と、置いてある物 |
-| `src/sim/story.ts` | 目標と老人の会話 |
+| `src/sim/story.ts` | くらしの手引き（`GUIDE`）と老人の会話 |
 | `src/main.ts` | 起動、操作、1コマごとの更新、建築モード |
 | `src/view/gfx.ts` | 光、空、霧、最後の画面処理、画質の設定 |
 | `src/view/ground.ts` `plants.ts` `models.ts` | 地面と海、草木と岩、建物・道具・人物・獣・火 |
 | `src/view/human.ts` `folk.ts` | 人と獣の体（骨、動きを混ぜる、手足を届かせる）と、仲間・老人・獣・自分の腕 |
 | `src/view/people.ts` | `tools/human/` が作る。手で直さない |
+| `src/view/beasts.ts` `zoo.ts` | 動物の体と動き。`zoo.ts` は `tools/animals/` が作る。手で直さない |
+| `src/view/map.ts` | 島の地図の絵 |
 | `src/view/settings.ts` | 設定の項目。1行足せば1つ増える。キーの割り当ても |
 | `src/view/ui.ts` + `index.html` | 画面の部品と見た目（CSS は index.html の中） |
 | `src/view/icons.ts` | 3D モデルを撮って持ち物の絵にする |
@@ -38,12 +40,21 @@
 ## 1つ足すときの手順
 
 - **物**：`data.ts` の `Item` と `ITEMS`（大きさ `size`、重ねられる数 `stack`）→ 絵の形を `icons.ts` の `EXTRA` か `models.ts` の `TOOLS`
-- **作り方**：`data.ts` の `CRAFT`。`stage` は物語のどこから作れるか
+- **作り方**：`data.ts` の `CRAFT`。`stage` はいまは全部 0（最初から作れる）
 - **建物**：`data.ts` の `BUILD` → 置ける条件を `sim.ts` の `snap` → 形を `models.ts` の `BUILDS`
+- **作物**：`data.ts` の `CROPS` → 育つ姿を `models.ts` の `CROP`
+- **動物**：`data.ts` の `ANIMALS` → 体を `tools/animals/extract.mjs` で作り、`beasts.ts` で動かす
 - **料理**：`data.ts` の `DISH`
 - **会話**：`story.ts` の `TALK`
 
+## 目指すもの
+
+脱出ではなく、大きな島での、のんびりした暮らし。敵は夜だけ。拠点の近くには出さず、柵や明かりで防げるようにする。道のりは長くてよい。
+
 ## これから作るもの
 
-1. 島を4 km四方へ広げる。草原、沼、廃坑、雪山、中央の塔
-2. 全6章、約30時間
+1. 収納箱、炉と金属の道具
+2. 地面を掘る、盛る
+3. 島のあちこちの廃墟と、そこにいるボス
+4. 銃
+5. 最後のほうで、少しだけ自動化（水まき、収穫、運搬）

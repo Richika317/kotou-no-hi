@@ -1,17 +1,17 @@
 // 描画の土台。共有の光と霧、空、最後の画面処理。
 import * as THREE from 'three';
-import { GN, SIZE, type World } from '../sim/world.ts';
+import { GN, SIZE, CS, type World } from '../sim/world.ts';
 import { DAY, NIGHT } from '../sim/data.ts';
 import { lerp, smooth, clamp } from '../sim/rng.ts';
 export type Quality = 'low' | 'mid' | 'high';
 export const Q = {
-  low: { px: 1, shadow: 1024, sdist: 26, msaa: 0, grass: 7000, gl: 25, tree: 26, item: 30, bloom: 1, rays: 0, aniso: 2, detail: 0 },
-  mid: { px: 1, shadow: 2048, sdist: 36, msaa: 2, grass: 21000, gl: 38, tree: 46, item: 42, bloom: 1, rays: 1, aniso: 4, detail: 1 },
-  high: { px: 1.5, shadow: 3072, sdist: 48, msaa: 4, grass: 46000, gl: 52, tree: 72, item: 55, bloom: 1, rays: 1, aniso: 8, detail: 1 },
+  low: { px: 1, shadow: 1024, sdist: 26, msaa: 0, grass: 7000, gl: 25, tree: 26, far: 210, item: 30, bloom: 1, rays: 0, aniso: 2, detail: 0 },
+  mid: { px: 1, shadow: 2048, sdist: 36, msaa: 2, grass: 21000, gl: 38, tree: 46, far: 340, item: 42, bloom: 1, rays: 1, aniso: 4, detail: 1 },
+  high: { px: 1.5, shadow: 3072, sdist: 48, msaa: 4, grass: 46000, gl: 52, tree: 72, far: 460, item: 55, bloom: 1, rays: 1, aniso: 8, detail: 1 },
 };
 export type QCfg = typeof Q.low;
 const v3 = (a = 0, b = 0, c = 0) => new THREE.Vector3(a, b, c), u = <T>(value: T) => ({ value });
-export const U = { uT: u(0), uSun: u(v3(0, 1, 0)), uSunC: u(v3(1, 1, 1)), uZen: u(v3()), uHor: u(v3()), uGlow: u(v3()), uAmb: u(v3()), uMoon: u(v3(0, 1, 0)), uNight: u(0), uFog: u(.004), uH: u<THREE.Texture | null>(null), uCam: u(v3()), uWind: u(1), uBeam: u(0), uSd: u(40) };
+export const U = { uT: u(0), uSun: u(v3(0, 1, 0)), uSunC: u(v3(1, 1, 1)), uZen: u(v3()), uHor: u(v3()), uGlow: u(v3()), uAmb: u(v3()), uMoon: u(v3(0, 1, 0)), uNight: u(0), uFog: u(.004), uH: u<THREE.Texture | null>(null), uCam: u(v3()), uWind: u(1), uBeam: u(0), uMask: u<THREE.Texture | null>(null), uSd: u(40) };
 export const SKY = /* glsl */`
 uniform float uT,uNight,uFog,uWind,uSd; uniform vec3 uSun,uSunC,uZen,uHor,uGlow,uAmb,uMoon,uCam;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -42,10 +42,13 @@ export function patch<T extends THREE.Material>(m: T, o: { vert?: string; vertHe
 }
 export function heightTexture(w: World) {
   const d = new Uint16Array(GN * GN * 4), f = THREE.DataUtils.toHalfFloat;
-  for (let k = 0; k < GN * GN; k++) { const i = k % GN, a = w.h[k + (i < GN - 1 ? 1 : 0)] - w.h[k - (i > 0 ? 1 : 0)], b = w.h[Math.min(GN * GN - 1, k + GN)] - w.h[Math.max(0, k - GN)]; d[k * 4] = f(w.h[k]); d[k * 4 + 1] = f(w.forest[k]); d[k * 4 + 2] = f(Math.hypot(a, b) / 2); d[k * 4 + 3] = f(1); }
+  for (let k = 0; k < GN * GN; k++) { const i = k % GN, a = w.h[k + (i < GN - 1 ? 1 : 0)] - w.h[k - (i > 0 ? 1 : 0)], b = w.h[Math.min(GN * GN - 1, k + GN)] - w.h[Math.max(0, k - GN)]; d[k * 4] = f(w.h[k]); d[k * 4 + 1] = f(w.forest[k]); d[k * 4 + 2] = f(Math.hypot(a, b) / (2 * CS)); d[k * 4 + 3] = f(1); }
   const t = new THREE.DataTexture(d, GN, GN, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uH.value = t;
 }
-export const HUV = `uniform sampler2D uH; vec4 land(vec2 p){return texture2D(uH,(p+${SIZE / 2}.5)/${GN}.);}`;
+/** 草を生やさない所（畑、床、焚き火）。0.5m ごと、128m でくり返す */
+const MN = 256, mask = new Uint8Array(MN * MN); const mt = new THREE.DataTexture(mask, MN, MN, THREE.RedFormat); mt.wrapS = mt.wrapT = THREE.RepeatWrapping; mt.magFilter = mt.minFilter = THREE.NearestFilter; U.uMask.value = mt; let mkey = '';
+export function grassMask(l: { k: string; x: number; z: number; rot: number }[], x: number, z: number) { const key = `${l.length},${l[l.length - 1]?.x ?? 0},${Math.round(x / 12)},${Math.round(z / 12)}`; if (key === mkey) return; mkey = key; mask.fill(0); for (const s of l) { const r = s.k === 'field' ? .95 : s.k === 'floor' ? 1.75 : s.k === 'fire' ? .9 : s.k === 'bed' ? .8 : 0; if (!r || Math.abs(s.x - x) > 60 || Math.abs(s.z - z) > 60) continue; const c = Math.cos(s.rot), q = Math.sin(s.rot), R = r * 1.42; for (let j = Math.floor((s.z - R) * 2); j <= (s.z + R) * 2; j++) for (let i = Math.floor((s.x - R) * 2); i <= (s.x + R) * 2; i++) { const dx = (i + .5) / 2 - s.x, dz = (j + .5) / 2 - s.z; if (Math.abs(dx * c - dz * q) < r && Math.abs(dx * q + dz * c) < r) mask[((j % MN + MN) % MN) * MN + (i % MN + MN) % MN] = 255; } } mt.needsUpdate = true; }
+export const HUV = `uniform sampler2D uH; vec4 land(vec2 p){return texture2D(uH,(p/${CS}.+${(GN - 1) / 2}.5)/${GN}.);}`;
 // ---- 時刻ごとの光の色
 const K: [number, number[], number[], number[], number[], number[]][] = [ // 太陽の高さ, 天頂, 地平線, 太陽まわり, 直射光, 環境光
   [-.30, [.0035, .006, .015], [.007, .012, .024], [0, 0, 0], [.24, .34, .58], [.060, .084, .140]],
@@ -62,7 +65,7 @@ export function setTime(tod: number, fogBoost = 0) {
   let i = 0; while (i < K.length - 2 && e > K[i + 1][0]) i++; const k = clamp((e - K[i][0]) / (K[i + 1][0] - K[i][0]), 0, 1), m = (j: 1 | 2 | 3 | 4 | 5, o: THREE.Vector3) => o.set(lerp(K[i][j][0], K[i + 1][j][0], k), lerp(K[i][j][1], K[i + 1][j][1], k), lerp(K[i][j][2], K[i + 1][j][2], k));
   m(1, U.uZen.value); m(2, U.uHor.value); m(3, U.uGlow.value); m(4, U.uSunC.value); m(5, U.uAmb.value);
   U.uNight.value = 1 - smooth(-.2, -.02, e); light.dir.copy(e > -.02 ? U.uSun.value : U.uMoon.value); if (e > -.02) light.dir.y = Math.max(light.dir.y, .06);
-  light.expo = lerp(.78, 1.75, U.uNight.value); U.uFog.value = lerp(.0026, .0085, U.uNight.value) + .0035 * (1 - smooth(0, .3, Math.abs(e - .02))) + fogBoost;
+  light.expo = lerp(.78, 1.75, U.uNight.value); U.uFog.value = lerp(.0011, .0075, U.uNight.value) + .0035 * (1 - smooth(0, .3, Math.abs(e - .02))) + fogBoost;
 }
 export function makeSky() {
   const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: U as any, vertexShader: 'varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}', fragmentShader: SKY + /* glsl */`varying vec3 vD;
