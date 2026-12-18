@@ -19,7 +19,8 @@
 | `src/sim/sim.ts` | ルール本体。命令、時間、獣、保存 |
 | `src/sim/inv.ts` | マス目の持ち物 |
 | `src/sim/hearth.ts` | 焚き火、フライパン、鍋 |
-| `src/sim/world.ts` | 島の形と、置いてある物 |
+| `src/sim/world.ts` | 島の形と11の土地。置いてある物は、32 m四方ごとに、近づいたときに作る（`cell`、`node`） |
+| `src/sim/boss.ts` | 主の動き。攻撃は、前ぶれの円（`Zone`）を置いてから当てる |
 | `src/sim/story.ts` | くらしの手引き（`GUIDE`）と老人の会話 |
 | `src/main.ts` | 起動、操作、1コマごとの更新、建築モード |
 | `src/view/gfx.ts` | 光、空、霧、最後の画面処理、画質の設定 |
@@ -27,6 +28,7 @@
 | `src/view/human.ts` `folk.ts` | 人と獣の体（骨、動きを混ぜる、手足を届かせる）と、仲間・老人・獣・自分の腕 |
 | `src/view/people.ts` | `tools/human/` が作る。手で直さない |
 | `src/view/beasts.ts` `zoo.ts` | 動物の体と動き。`zoo.ts` は `tools/animals/` が作る。手で直さない |
+| `src/view/bosses.ts` | 主の姿、攻撃の円、すみかの石と光、溶岩、天気 |
 | `src/view/map.ts` | 島の地図の絵 |
 | `src/view/settings.ts` | 設定の項目。1行足せば1つ増える。キーの割り当ても |
 | `src/view/ui.ts` + `index.html` | 画面の部品と見た目（CSS は index.html の中） |
@@ -44,17 +46,20 @@
 - **建物**：`data.ts` の `BUILD` → 置ける条件を `sim.ts` の `snap` → 形を `models.ts` の `BUILDS`
 - **作物**：`data.ts` の `CROPS` → 育つ姿を `models.ts` の `CROP`
 - **動物**：`data.ts` の `ANIMALS` → 体を `tools/animals/extract.mjs` で作り、`beasts.ts` で動かす
+- **土地**：`world.ts` の `B` と `raw`（形）、`data.ts` の `LANDS`（名前、寒さ、暑さ）、`ground.ts`（色）、`main.ts` の `climate`（空気の色）
+- **主**：`data.ts` の `BOSSES`（番号は土地と同じ）→ 姿を `bosses.ts` の `BossV`
+- **防具**：`ITEMS` の `arm`（頭0、胴1、足2、守り、寒さよけ、暑さよけ）→ 絵を `icons.ts`
 - **料理**：`data.ts` の `DISH`
 - **会話**：`story.ts` の `TALK`
 
 ## 目指すもの
 
-脱出ではなく、大きな島での、のんびりした暮らし。敵は夜だけ。拠点の近くには出さず、柵や明かりで防げるようにする。道のりは長くてよい。
+脱出ではなく、大きな島での、のんびりした暮らし。敵は夜だけ（主は、すみかに近づいたときだけ）。拠点の近くには出さず、柵や明かりで防げるようにする。道のりは長くてよい。
 
 ## これから作るもの
 
-1. 収納箱、炉と金属の道具
+1. 収納箱
 2. 地面を掘る、盛る
-3. 島のあちこちの廃墟と、そこにいるボス
+3. 島のあちこちの廃墟
 4. 銃
 5. 最後のほうで、少しだけ自動化（水まき、収穫、運搬）

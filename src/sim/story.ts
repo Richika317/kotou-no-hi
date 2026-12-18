@@ -1,6 +1,7 @@
 // 老人の話。stage は物語の進み具合。
 import type { Sim, Player } from './sim.ts';
-import { REPAIR_NEED, ITEMS, type Item } from './data.ts';
+import { beaten } from './boss.ts';
+import { REPAIR_NEED, ITEMS, BOSSES, LORD, type Item } from './data.ts';
 export interface Line { who: string; text: string; opts: { label: string; go: string; run?: (s: Sim, p: Player) => void }[] }
 const O = (label: string, go = 'end', run?: (s: Sim, p: Player) => void) => ({ label, go, run });
 const L = (text: string, ...opts: ReturnType<typeof O>[]): Line => ({ who: '老人', text, opts });
@@ -23,10 +24,11 @@ export const GUIDE: [string, (s: Sim) => boolean][] = [
   ['土台と壁と屋根で、家を建てる', s => !!s.flags.b_roof], ['ランプを置いて、夜の庭を明るくする', s => !!(s.flags.b_lamp || s.flags.b_slamp)], ['寝床で、朝まで眠る', s => !!s.flags.slept],
   ['鍬を作り、草地を耕す', s => !!s.flags.tilled], ['種や芋を植えて、収穫する', s => !!s.flags.reaped], ['釣り竿で、魚を釣る', s => !!s.flags.fished],
   ['弓か槍で、狩りをする', s => !!s.flags.hunted], ['柵か石垣で、庭を囲う', s => !!(s.flags.b_fence || s.flags.b_swall)], ['鍋で、肉じゃがを煮る', s => !!s.flags.ate_nikujaga],
+  ['皮や麻で、防具を作る', s => !!Object.keys(s.flags).some(k => /^c_([lfci](hat|pants|vest)|coat)$/.test(k))], ['炉を建てて、鉄を溶かす', s => !!(s.flags.b_forge && s.flags.smelt)], ['地図を開き、主のすみかを訪ねる', s => beaten(s) > 0],
 ];
 export const quest = (s: Sim): { head: string; title: string; list: [string, boolean][] } => {
   if (s.stage >= 4 && s.stage < 10) return { head: '老人の頼み', title: GOALS[s.stage], list: steps(s) }; const l = GUIDE.filter(g => !g[1](s)); if (s.stage === 3) return { head: '老人', title: GOALS[3], list: [] };
-  return l.length ? { head: `くらしの手引き　${GUIDE.length - l.length}/${GUIDE.length}`, title: l[0][0], list: l.slice(1, 3).map(g => [g[0], false]) } : { head: 'くらし', title: '好きなように暮らす', list: [] };
+  return l.length ? { head: `くらしの手引き　${GUIDE.length - l.length}/${GUIDE.length}`, title: l[0][0], list: l.slice(1, 3).map(g => [g[0], false]) } : s.flags['m_' + LORD] ? { head: 'くらし', title: '好きなように暮らす', list: [] } : beaten(s) >= LORD ? { head: '島の主　10/10', title: `黒い丘で、${BOSSES[LORD].name}が目を覚ました`, list: [] } : { head: `島の主　${beaten(s)}/10`, title: '各地の主を倒す。すべて倒すと、黒い丘の王が目を覚ます', list: [] };
 };
 export const steps = (s: Sim): [string, boolean][] => s.stage === 1 ? [['石の斧を作る', !!s.flags.axe], ['焚き火を起こす', !!s.flags.fire]] : s.stage === 2 ? [['土台を置く', s.structs.some(q => q.k === 'floor')], ['壁を立てる', s.structs.some(q => q.k === 'wall')], ['屋根をかける', s.structs.some(q => q.k === 'roof')]] : s.stage === 6 ? repairLeft(s).map(r => [`${r.name} ${r.have}/${r.need}`, r.have >= r.need]) : [];
 export const entry = (s: Sim) => ({ 0: 'a1', 1: s.flags.axe && s.flags.fire ? 'b2' : 'b1', 2: 'c0', 3: 'c1', 4: 'd0', 5: 'd1', 6: 'e0', 7: 'f0', 8: 'f1', 9: 'g1', 10: 'h0' } as Record<number, string>)[s.stage];
@@ -49,7 +51,7 @@ export const TALK: Record<string, (s: Sim) => Line> = {
   c4: () => L('岬の灯台が光っていた頃は、夜も静かだった。火が消えて、すべてが変わった。', O('なぜ消えたんですか', 'c5'), O('もう一度、灯せませんか', 'c6')),
   c5: () => L('……風の強い晩だった。それだけだ。', O('もう一度、灯せませんか', 'c6')),
   c6: () => L('灯すには、火を正しい方角へ向けなければならん。東の浜に船が乗り上げている。その中の羅針盤を、持ってこられるか。', O('探してきます', 'end', s => s.setStage(4))),
-  d0: () => L('難破船は、浜づたいに東へ行けば見える。急がんでいい。畑が落ち着いてからでもな。', O('行ってきます')),
+  d0: () => L('難破船は、浜づたいに東へ行けば見える。急がんでいい。畑が落ち着いてからでもな。', O('行ってきます'), O('この島には、ほかに何がありますか', 'k1')),
   d1: () => L('……これだ。まだ動いているとはな。', O('裏に名前が彫ってあります', 'd2'), O('針が島の中央を指しています', 'd3')),
   d2: () => L('……息子の名だ。船を降りて、この島でわしと暮らすはずだった。', O('……', 'd4', s => { s.trust++; })),
   d3: () => L('それでいい。中央の塔を指しているんだ。灯台は、塔の火を受け取るためにある。', O('塔の火？', 'd4')),
@@ -64,6 +66,8 @@ export const TALK: Record<string, (s: Sim) => Line> = {
   g2: () => L('……わしだ。あの晩、息子の船が沖にいた。嵐で、岩に向かっていた。灯を消せば、引き返すと思った。', O('でも、船は来てしまった', 'g4'), O('……', 'g4')),
   g3: () => L('岬のあたりはな。島じゅうの夜を静かにするには、中央の塔に火を戻すしかない。……それを消したのも、わしだ。', O('なぜですか', 'g2')),
   g4: s => L(s.trust >= 2 ? '獣の中に、一頭だけ、わしの小屋を襲わんやつがいる。……お前なら、塔へ行ける。息子に、終わりを見せてやってくれ。' : '獣の中に、一頭だけ、わしの小屋を襲わんやつがいる。……あとは、塔へ行けばわかる。', O('塔へ行きます', 'end', s => { s.setStage(10); s.emit({ t: 'ending' }); })),
-  h0: () => L('塔は山のむこうだ。……急ぐことはない。お前の畑、いい色になってきたな。', O('また来ます')),
+  h0: () => L('塔のあった黒い丘には、夜の王が眠っている。……急ぐことはない。お前の畑、いい色になってきたな。', O('夜の王とは？', 'k1'), O('また来ます')),
+  k1: () => L('島には、土地ごとに主がいる。ぜんぶで十。そいつらをみな倒した者の前にだけ、王は姿を見せるそうだ。', O('どう戦えば？', 'k2')),
+  k2: () => L('主は、動く前に必ず構える。地面が赤く光ったら、そこから離れろ。雪山には毛皮、火の山には麻の衣だ。支度もせずに行くな。', O('気をつけます')),
 };
 export const repairLeft = (s: Sim) => (Object.keys(REPAIR_NEED) as Item[]).map(k => ({ k, name: ITEMS[k].name, have: s.repair[k] ?? 0, need: REPAIR_NEED[k]! }));

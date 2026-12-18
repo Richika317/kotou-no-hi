@@ -1,9 +1,10 @@
 // 焚き火まわり。上に材料、下に薪、右にできあがり。
 import { COOKER, DISH, FUEL, ITEMS, type Cooker, type Item, type Bag } from './data.ts';
 export interface Cell { i: Item; n: number }
-export interface Hearth { on: boolean; fuel: number; fs: (Cell | null)[]; is: (Cell | null)[]; os: (Item | null)[]; ck: 'pan' | 'pot' | null; prog: number }
+export interface Hearth { on: boolean; fuel: number; fs: (Cell | null)[]; is: (Cell | null)[]; os: (Item | null)[]; ck: 'pan' | 'pot' | null; prog: number; /** 鉄を溶かす炉 */ fg?: boolean }
 export const newHearth = (fuel: number): Hearth => ({ on: fuel > 0, fuel, fs: [null, null], is: [null, null], os: [null, null], ck: null, prog: 0 });
-export const kind = (h: Hearth): Cooker => h.ck ?? 'fire';
+export const newForge = (): Hearth => ({ ...newHearth(0), os: [null, null, null, null, null, null], fg: true });
+export const kind = (h: Hearth): Cooker => h.fg ? 'forge' : h.ck ?? 'fire';
 export const rawFor = (i: Item) => DISH.some(d => i in d.need);
 export function dish(h: Hearth) { const have: Bag = {}; for (const c of h.is) if (c) have[c.i] = (have[c.i] ?? 0) + c.n; const k = kind(h), size = (b: Bag) => Object.values(b).reduce((a, n) => a + n, 0); return DISH.filter(d => d.at.includes(k) && (Object.keys(d.need) as Item[]).every(i => (have[i] ?? 0) >= d.need[i]!)).sort((a, b) => Object.keys(b.need).length - Object.keys(a.need).length || size(b.need) - size(a.need))[0] ?? null; }
 export const left = (h: Hearth) => h.fuel + h.fs.reduce((a, c) => a + (c ? FUEL[c.i]! * c.n : 0), 0);
