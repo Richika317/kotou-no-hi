@@ -4,7 +4,7 @@
 
 ## 決まり
 
-1. **`src/sim/` は画面に触れない。** three.js、DOM、音を import しない。将来そのまま通信用のサーバーで動かすため
+1. **`src/sim/` は画面に触れない。** three.js、DOM、音を import しない。部屋の主のブラウザでも、テストでも、同じ物を動かすため
 2. 画面側（`src/main.ts`、`src/view/`）から状態を変えるときは、必ず `sim.cmd(pid, {...})` を通す。起きたことは `sim.flush()` の出来事で受け取る
 3. 数字（強さ、材料、大きさ、料理）は `src/sim/data.ts` だけで決める
 4. 直したら `npm run check` と `npm test` を通す。ルールを変えたらテストも足す
@@ -27,6 +27,8 @@
 | `src/view/ui.ts` + `index.html` | 画面の部品と見た目（CSS は index.html の中） |
 | `src/view/icons.ts` | 3D モデルを撮って持ち物の絵にする |
 | `src/view/meshes.ts` `ship.ts` `logo.ts` | `tools/` が作る。手で直さない |
+| `src/net.ts` | 通信。`Host`（部屋の主。本物の Sim を動かす）、`Client` と `Mirror`（客。差分を受け取り、自分の動きだけ先に進める）。送る形を変えたら `VER` を上げる |
+| `tools/multi.mjs` | 3つのブラウザを実際につなぐ確認 |
 | `tools/e2e.mjs` | 本物のキー、マウス、指で動かす確認（Chrome が必要） |
 | `tools/shot.mjs` + `scenes.mjs` | 決めた場面を `shots/` に撮る。例：`node tools/shot.mjs hut night` |
 

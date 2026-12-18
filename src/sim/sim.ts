@@ -7,12 +7,12 @@ import { TALK, entry } from './story.ts';
 import * as I from './inv.ts';
 import * as H from './hearth.ts';
 
-export interface Player { id: string; x: number; y: number; z: number; yaw: number; pitch: number; hp: number; food: number; warm: number; stam: number; v: I.Inv; inv: Bag; sel: number; held: Item | null; mealT: number; cd: number; run: boolean; dead: boolean; bed: number | null; hurtT: number; sleep: boolean }
+export interface Player { id: string; name?: string; off?: boolean; remote?: boolean; down: number; tired: boolean; rest: number; why?: string; x: number; y: number; z: number; yaw: number; pitch: number; hp: number; food: number; warm: number; stam: number; v: I.Inv; inv: Bag; sel: number; held: Item | null; mealT: number; cd: number; run: boolean; dead: boolean; bed: number | null; hurtT: number; sleep: boolean }
 export interface Struct { id: number; k: Build; x: number; y: number; z: number; rot: number; hp: number; h?: H.Hearth; open?: boolean; key: string }
 export interface Beast { id: number; x: number; z: number; yaw: number; hp: number; st: 'prowl' | 'stalk' | 'charge' | 'bite' | 'flee' | 'wall' | 'dead'; t: number; bold: number; dir: number; spd: number; stuck: number; big: boolean; watch: boolean; sid?: number }
 export interface Drop { id: number; x: number; y: number; z: number; items: I.Stack[] }
 export type Ev = { t: string; [k: string]: any };
-export type Look = { kind: 'node'; node: WNode; verb: string; tool?: boolean } | { kind: 'struct'; s: Struct; verb: string } | { kind: 'drop'; d: Drop; verb: string } | { kind: 'elder' | 'chest' | 'light'; verb: string } | null;
+export type Look = { kind: 'node'; node: WNode; verb: string; tool?: boolean } | { kind: 'struct'; s: Struct; verb: string } | { kind: 'drop'; d: Drop; verb: string } | { kind: 'mate'; q: Player; verb: string } | { kind: 'elder' | 'chest' | 'light'; verb: string } | null;
 const CELL = 3, INF = 1e9, rise = (s: Sim) => s.stage === 8;
 const PICK: Partial<Record<WNode['t'], { verb: string; get: (r: () => number) => Bag; back: number }>> = {
   stick: { verb: '枝を拾う', get: r => ({ stick: 1 + (r() < .5 ? 1 : 0) }), back: 900 }, stone: { verb: '石を拾う', get: r => ({ stone: 1 + (r() < .5 ? 1 : 0) }), back: 900 },
@@ -31,9 +31,14 @@ export class Sim {
   emit(e: Ev) { this.events.push(e); }
   flush() { const e = this.events; this.events = []; return e; }
   join(id: string): Player {
-    const s = this.w.start, p: Player = { id, x: s.x, z: s.z, y: s.y, yaw: Math.atan2(-(this.elder.x - s.x), -(this.elder.z - s.z)) + .5, pitch: 0, hp: 78, food: 62, warm: 70, stam: 100, v: I.emptyInv(), inv: {}, sel: -1, held: null, mealT: 0, cd: 0, run: false, dead: false, bed: null, hurtT: 0, sleep: false };
+    const s = this.w.start, p: Player = { id, x: s.x, z: s.z, y: s.y, yaw: Math.atan2(-(this.elder.x - s.x), -(this.elder.z - s.z)) + .5, pitch: 0, hp: 78, food: 62, warm: 70, stam: 100, down: 0, tired: false, rest: 0, v: I.emptyInv(), inv: {}, sel: -1, held: null, mealT: 0, cd: 0, run: false, dead: false, bed: null, hurtT: 0, sleep: false };
     this.players.set(id, p); return p;
   }
+  /** もう一度入った人は、前の続きになる */
+  enter(id: string, name: string) { const old = this.players.get(id), p = old ?? this.join(id); if (!old && this.players.size > 1) { const a = this.players.size * 1.3; p.x += Math.cos(a) * 1.6; p.z += Math.sin(a) * 1.6; p.y = height(this.w, p.x, p.z); } p.name = name; p.off = false; p.remote = true; if (!old && this.stage >= 1) this.give(p, 'torch', 1); return p; }
+  leave(id: string) { const p = this.players.get(id); if (!p) return; p.off = true; p.sleep = false; p.run = false; if (p.down > 0) { p.down = 0; p.hp = 15; } }
+  /** 動ける人 */
+  get live() { return [...this.players.values()].filter(p => !p.dead && !p.off && p.down <= 0); }
   setStage(n: number) { if (n > this.stage) { this.stage = n; this.emit({ t: 'goal', n }); } }
   // ---- 持ち物
   uid = () => this.nid++;
@@ -102,6 +107,7 @@ export class Sim {
       else if (s.k === 'door') test(s.x, s.y + 1.1, s.z, 3, .6, { kind: 'struct', s, verb: s.open ? '扉を閉める' : '扉を開ける' });
       else if (s.k === 'bed') test(s.x, s.y + .2, s.z, 3, .7, { kind: 'struct', s, verb: '寝床を使う' });
     }
+    for (const q of this.players.values()) if (q !== p && q.down > 0 && !q.off) test(q.x, q.y + .4, q.z, 3, .7, { kind: 'mate', q, verb: `${q.name ?? '仲間'}を助け起こす` });
     for (const d of this.drops) test(d.x, d.y + .25, d.z, 3.2, .4, { kind: 'drop', d, verb: '荷物を取り戻す' });
     const e = this.elder; if (e.here) test(e.x, height(this.w, e.x, e.z) + .9, e.z, 4, .75, { kind: 'elder', verb: '老人と話す' });
     if (this.stage >= 4 && !this.flags.chest) { const c = this.chest; test(c.x, height(this.w, c.x, c.z) + .4, c.z, 3.2, .5, { kind: 'chest', verb: '箱を調べる' }); }
@@ -139,15 +145,16 @@ export class Sim {
   }
   // ---- 命令
   cmd(pid: string, c: any): any {
-    const p = this.players.get(pid); if (!p) return; if (p.dead && c.t !== 'respawn') return;
+    const p = this.players.get(pid); if (!p) return; if (p.dead && c.t !== 'respawn') return; if (p.down > 0 && c.t !== 'giveup' && c.t !== 'move') return;
     switch (c.t) {
-      case 'move': Object.assign(p, { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, run: c.run }); if (p.sleep && c.act) p.sleep = false; return;
+      case 'move': Object.assign(p, { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, run: c.run && !p.tired }); if (p.remote && Number.isFinite(c.stam)) { p.stam = clamp(c.stam, 0, 100); p.tired = !!c.tired; } if (p.sleep && c.act) p.sleep = false; return;
       case 'hold': { const n = c.i ? p.v.eq.findIndex(s => s?.i === c.i) : c.n ?? -1; p.sel = p.v.eq[n] ? n : -1; this.recount(p); return; }
       case 'mv': { const m = I.move(p.v, c.from, c.to); if (m.why) { this.emit({ t: 'no', p: pid, why: m.why }); return false; } p.v = m.v; this.recount(p); return true; }
       case 'sort': { if (!I.sort(p.v)) this.emit({ t: 'no', p: pid, why: 'これ以上は詰められない' }); this.recount(p); return; }
       case 'split': { const s = p.v.bag.find(s => s.u === c.u); if (!s || s.n < 2) return; const h = Math.floor(s.n / 2), q = I.spot(p.v, s.i, s.r); if (!q) { this.emit({ t: 'no', p: pid, why: '分けて置く空きがない' }); return; } s.n -= h; p.v.bag.push({ u: this.uid(), i: s.i, n: h, x: q[0], y: q[1], r: q[2] }); return; }
       case 'drop': { const s = I.at(p.v, c.from); if (!s) return; if (s.i === 'compass') { this.emit({ t: 'no', p: pid, why: '大切な物なので捨てられない' }); return; } if (c.from.k === 'pack') { const m = I.move(p.v, c.from, { k: 'bag' }); if (m.why) { this.emit({ t: 'no', p: pid, why: m.why }); return; } p.v = m.v; } const t = { ...s }; s.n = 0; for (const q of p.v.bag) if (q.u === t.u) q.n = 0; I.sweep(p.v); this.recount(p); this.spill(p.x, p.z, [t]); this.emit({ t: 'put' }); return; }
       case 'meal': { const s = p.v.meal; if (!s) { this.emit({ t: 'no', p: pid, why: '食事枠が空いている' }); return; } if (p.food > 96) { this.emit({ t: 'no', p: pid, why: '腹はいっぱいだ' }); return; } this.eat(p, s); return; }
+      case 'giveup': if (p.down > 0) this.die(p); return;
       case 'swing': return this.swing(p);
       case 'use': return this.use(p);
       case 'eat': { const s = c.from ? I.at(p.v, c.from) : [...p.v.bag, p.v.meal, ...p.v.eq].find(s => s?.i === c.i); if (s && (ITEMS[s.i].food || ITEMS[s.i].hp)) this.eat(p, s); return; }
@@ -185,8 +192,11 @@ export class Sim {
     if (s.k === 'floor') for (const q of [...this.structs]) if (q.k === 'roof' && Math.hypot(q.x - s.x, q.z - s.z) < .5 || (q.k === 'wall' || q.k === 'door') && Math.hypot(q.x - s.x, q.z - s.z) < 1.8 && !this.structs.some(f => f.k === 'floor' && Math.hypot(q.x - f.x, q.z - f.z) < 1.8) || (q.k === 'bed' || q.k === 'fire') && Math.abs(q.y - s.y) < .05 && Math.hypot(q.x - s.x, q.z - s.z) < 2.1) this.breakStruct(q);
     if (s.k === 'wall' || s.k === 'door') for (const q of [...this.structs]) if (q.k === 'roof' && Math.hypot(q.x - s.x, q.z - s.z) < 1.8 && !this.structs.some(f => (f.k === 'wall' || f.k === 'door') && Math.hypot(q.x - f.x, q.z - f.z) < 1.8)) this.breakStruct(q);
   }
+  /** スタミナを使う。使い切ると息切れし、40まで戻るまで走れない */
+  spend(p: Player, n: number) { p.stam = Math.max(0, p.stam - n); p.rest = .9; if (p.stam <= 0 && !p.tired) { p.tired = true; p.run = false; this.emit({ t: 'tired', p: p.id }); } }
+  breathe(p: Player, dt: number) { if (p.run) this.spend(p, 10 * dt); else if ((p.rest -= dt) <= 0) { p.rest = 0; p.stam = Math.min(100, p.stam + dt * (p.tired ? 10 : 14) * (p.food > 0 ? 1 : .5)); } if (p.tired && p.stam >= 40) p.tired = false; }
   swing(p: Player) {
-    if (p.cd > 0) return; if (p.held === 'bandage') { p.cd = 1.2; this.eat(p, p.v.eq[p.sel]!); return; } const tl = p.held ? ITEMS[p.held].tool : undefined, reach = tl?.reach ?? 2.3; p.cd = tl?.cd ?? .55; if (p.stam < 6) p.cd *= 1.5; p.stam = Math.max(0, p.stam - 5); this.emit({ t: 'swing', p: p.id });
+    if (p.cd > 0) return; if (p.held === 'bandage') { p.cd = 1.2; this.eat(p, p.v.eq[p.sel]!); return; } const tl = p.held ? ITEMS[p.held].tool : undefined, reach = tl?.reach ?? 2.3; p.cd = tl?.cd ?? .55; if (p.tired) p.cd *= 1.7; if (!p.remote) this.spend(p, 5); this.emit({ t: 'swing', p: p.id });
     const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw); let hit: Beast | null = null, bd = 1e9;
     for (const b of this.beasts) { if (b.st === 'dead') continue; const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz); if (d < reach + .7 && (dx * fx + dz * fz) / (d + .01) > .72 && d < bd) { bd = d; hit = b; } }
     if (hit) { this.hurtBeast(hit, (tl?.dmg ?? 4), p); if (p.held && p.held !== 'torch' && p.held !== 'hammer') this.wear(p, p.held, 1); return; }
@@ -201,6 +211,7 @@ export class Sim {
   use(p: Player): any {
     const l = this.look(p); if (!l) return;
     if (l.kind === 'node') { const k = PICK[l.node.t]; if (!k) return; const b = k.get(this.r), i0 = Object.keys(b)[0] as Item, rm = I.room(p.v, i0); if (!rm) { this.emit({ t: 'no', p: p.id, why: '持ち物がいっぱいだ' }); return; } this.give(p, i0, Math.min(rm, b[i0]!)); this.ns.set(l.node.id, { hp: 0, back: this.clock + k.back }); this.emit({ t: 'pick', id: l.node.id, nt: l.node.t }); return; }
+    if (l.kind === 'mate') { l.q.down = 0; l.q.hp = 30; l.q.hurtT = 3; this.emit({ t: 'revived', p: l.q.id, by: p.name ?? '仲間' }); this.emit({ t: 'helped', p: p.id, who: l.q.name ?? '仲間' }); return; }
     if (l.kind === 'drop') { const rest: I.Stack[] = [], ord = [...l.d.items].sort((a, b) => (b.i === 'pack' ? 1 : 0) - (a.i === 'pack' ? 1 : 0) || ITEMS[b.i].size[0] * ITEMS[b.i].size[1] - ITEMS[a.i].size[0] * ITEMS[a.i].size[1]); for (const s of ord) { const left = I.add(p.v, s.i, s.n, this.uid, s.d); if (left < s.n) this.emit({ t: 'get', p: p.id, i: s.i, n: s.n - left }); if (left) rest.push({ ...s, n: left }); } this.recount(p); l.d.items = rest; if (rest.length) this.emit({ t: 'no', p: p.id, why: '持ちきれない分が残っている' }); else this.drops = this.drops.filter(d => d !== l.d); return; }
     if (l.kind === 'struct') { if (l.s.k === 'door') { l.s.open = !l.s.open; this.emit({ t: 'door', x: l.s.x, y: l.s.y, z: l.s.z }); return; } return { open: l.s.k, id: l.s.id }; }
     if (l.kind === 'elder') return { open: 'talk', node: entry(this) };
@@ -218,14 +229,18 @@ export class Sim {
     if (this.fireDist(p.x, p.z) > 9) return no('寒くて眠れない。近くに焚き火が必要'); if (this.beasts.some(b => b.st !== 'dead' && Math.hypot(b.x - p.x, b.z - p.z) < 16)) return no('近くに獣がいる'); p.sleep = true; this.emit({ t: 'sleep', p: p.id });
   }
   respawn(p: Player) {
-    const b = this.structs.find(s => s.id === p.bed), s = this.w.start; const x = b ? b.x : s.x, z = b ? b.z : s.z; Object.assign(p, { x, z, y: b ? b.y : s.y, hp: 60, food: Math.max(35, p.food), warm: 70, stam: 100, dead: false, sleep: false });
-    for (const q of this.beasts) if (Math.hypot(q.x - x, q.z - z) < 60) { q.st = 'flee'; q.t = 12; } this.spawnT = 45; this.emit({ t: 'spawned', p: p.id });
+    const b = this.structs.find(s => s.id === p.bed), s = this.w.start; const x = b ? b.x : s.x, z = b ? b.z : s.z; Object.assign(p, { x, z, y: b ? b.y : s.y, hp: 60, food: Math.max(35, p.food), warm: 70, stam: 100, tired: false, rest: 0, down: 0, dead: false, sleep: false });
+    for (const q of this.beasts) if (Math.hypot(q.x - x, q.z - z) < 60) { q.st = 'flee'; q.t = 12; } this.spawnT = 45; this.emit({ t: 'spawned', p: p.id, x: p.x, y: p.y, z: p.z });
   }
   hurt(p: Player, n: number, why: string, from?: { x: number; z: number }) {
-    if (p.dead) return; p.hp -= n; p.hurtT = 5; p.sleep = false; this.emit({ t: 'hurt', p: p.id, n, why, from }); if (p.hp > 0) return;
-    p.hp = 0; p.dead = true; const all = [p.v.pack, ...p.v.eq, p.v.meal, ...p.v.bag].filter(s => s && s.i !== 'compass') as I.Stack[], keep = p.v.bag.find(s => s.i === 'compass'); p.v = I.emptyInv(); if (keep) I.add(p.v, 'compass', 1, this.uid); p.sel = -1; this.recount(p);
+    if (p.dead || p.down > 0) return; p.hp -= n; p.hurtT = 5; p.sleep = false; this.emit({ t: 'hurt', p: p.id, n, why, from }); if (p.hp > 0) return; p.hp = 0; p.why = why;
+    if (this.live.some(q => q !== p)) { p.down = 60; p.held = null; p.sel = -1; this.emit({ t: 'down', p: p.id, why }); return; } // 仲間がいれば、助けを待てる
+    this.die(p); for (const q of this.players.values()) if (q.down > 0) this.die(q);
+  }
+  die(p: Player) {
+    p.hp = 0; p.down = 0; p.dead = true; const all = [p.v.pack, ...p.v.eq, p.v.meal, ...p.v.bag].filter(s => s && s.i !== 'compass') as I.Stack[], keep = p.v.bag.find(s => s.i === 'compass'); p.v = I.emptyInv(); if (keep) I.add(p.v, 'compass', 1, this.uid); p.sel = -1; this.recount(p);
     if (all.length) this.drops.push({ id: this.nid++, x: p.x, y: height(this.w, p.x, p.z), z: p.z, items: all });
-    if (this.stage === 8 && ![...this.players.values()].some(q => !q.dead)) { this.stage = 7; this.emit({ t: 'goal', n: 7 }); this.emit({ t: 'out' }); } this.emit({ t: 'dead', p: p.id, why });
+    if (this.stage === 8 && !this.live.length) { this.stage = 7; this.emit({ t: 'goal', n: 7 }); this.emit({ t: 'out' }); } this.emit({ t: 'dead', p: p.id, why: p.why ?? '力尽きた' });
   }
   hurtBeast(b: Beast, n: number, p?: Player) {
     b.hp -= n; this.emit({ t: 'beasthit', id: b.id, x: b.x, z: b.z });
@@ -234,17 +249,17 @@ export class Sim {
   }
   // ---- 時間を進める（dt は 0.1 秒以下）
   step(dt: number) {
-    const was = this.night, asleep = [...this.players.values()].filter(p => !p.dead); const skip = asleep.length > 0 && asleep.every(p => p.sleep);
+    const was = this.night, asleep = this.live; const skip = asleep.length > 0 && asleep.every(p => p.sleep);
     const k = skip ? 25 : 1; this.clock += dt * k;
     if (!was && this.night) { this.emit({ t: 'dusk' }); this.spawnT = 35; this.boldT = 60; }
     if (was && !this.night) { this.nights++; for (const p of this.players.values()) { if (p.sleep) { p.sleep = false; p.hp = Math.min(100, p.hp + 25); p.food = Math.max(5, p.food - 14); } } this.emit({ t: 'dawn', n: this.nights }); if (this.stage === 2) this.setStage(3); if (this.stage === 8) this.setStage(9); for (const b of this.beasts) if (b.st !== 'dead') { b.st = 'flee'; b.t = 99; } }
     for (const s of this.structs) if (s.h) { const e = H.tick(s.h, dt * (skip ? 5 : 1)); if (e === 'out') this.emit({ t: 'fireout', x: s.x, y: s.y, z: s.z }); if (e === 'done') this.emit({ t: 'cooked', id: s.id, x: s.x, y: s.y, z: s.z }); }
-    for (const p of this.players.values()) if (!p.dead) this.stepPlayer(p, dt, skip);
+    for (const p of this.live) this.stepPlayer(p, dt, skip); for (const p of this.players.values()) if (p.down > 0 && !p.off && (p.down -= dt) <= 0) this.die(p);
     if (!skip) this.stepBeasts(dt);
   }
   stepPlayer(p: Player, dt: number, skip: boolean) {
     p.cd = Math.max(0, p.cd - dt); p.hurtT = Math.max(0, p.hurtT - dt);
-    p.food = Math.max(0, p.food - dt * (p.run ? .105 : .07)); p.stam = clamp(p.stam + dt * (p.run ? -9 : p.food > 0 ? 16 : 7), 0, 100);
+    p.food = Math.max(0, p.food - dt * (p.run ? .105 : .07)); if (!p.remote) this.breathe(p, dt);
     const sh = this.shelter(p.x, p.z), fd = this.fireDist(p.x, p.z), wet = p.y < -.55, torch = p.held === 'torch'; let rate = this.night ? -.42 : .55;
     if (sh > 0 && rate < 0) rate *= 1 - sh * .3; if (p.v.eq.some(s => s?.i === 'coat') && rate < 0) rate *= .5; if (torch && rate < 0) rate += .12; if (wet) rate -= .9; if (fd < 6) rate += 2.6 * (1 - fd / 8); p.warm = clamp(p.warm + rate * dt, 0, 100);
     if (torch) this.wear(p, 'torch', dt); p.mealT = Math.max(0, p.mealT - dt); if (p.v.meal && p.food < 45 && p.mealT <= 0) { p.mealT = 4; this.eat(p, p.v.meal); }
@@ -253,7 +268,7 @@ export class Sim {
   }
   drain(p: Player, n: number, why: string) { p.hp -= n; if (p.hp <= 0) this.hurt(p, 1, why); }
   stepBeasts(dt: number) {
-    const ps = [...this.players.values()].filter(p => !p.dead), rise = this.stage === 8;
+    const ps = this.live, rise = this.stage === 8;
     this.beasts = this.beasts.filter(b => { if (b.st === 'dead') return (b.t -= dt) > 0; if (b.st === 'flee' && !this.night) return !ps.every(p => Math.hypot(p.x - b.x, p.z - b.z) > 45); return !ps.length || ps.some(p => Math.hypot(p.x - b.x, p.z - b.z) < 110); });
     if (this.night && ps.length) {
       const live = this.beasts.filter(b => b.st !== 'dead').length, cap = (Math.min(1 + this.nights, 4) + (rise ? 2 : 0)) * (.6 + ps.length * .4);
@@ -264,7 +279,7 @@ export class Sim {
   }
   spawn(p: Player) {
     for (let i = 0; i < 24; i++) { const a = this.r() * 6.283, d = 38 + this.r() * 22, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d; if (height(this.w, x, z) < .5 || Math.abs(x) > 250 || Math.abs(z) > 250 || this.fireDist(x, z) < 14) continue;
-      const big = this.nights >= 2 && this.r() < .25; const b: Beast = { id: this.nid++, x, z, yaw: 0, hp: (big ? 80 : 42) + this.nights * 4, st: 'prowl', t: 5, bold: 0, dir: this.r() < .5 ? 1 : -1, spd: 0, stuck: 0, big, watch: false }; this.beasts.push(b); this.emit({ t: 'howl', x, z }); return b; }
+      const big = this.nights >= 2 && this.r() < .25; const b: Beast = { id: this.nid++, x, z, yaw: 0, hp: ((big ? 80 : 42) + this.nights * 4) * (.9 + this.live.length * .1), st: 'prowl', t: 5, bold: 0, dir: this.r() < .5 ? 1 : -1, spd: 0, stuck: 0, big, watch: false }; this.beasts.push(b); this.emit({ t: 'howl', x, z }); return b; }
   }
   stepBeast(b: Beast, dt: number, ps: Player[]) {
     let p: Player | null = null, d = 1e9; for (const q of ps) { const e = Math.hypot(q.x - b.x, q.z - b.z); if (e < d) { d = e; p = q; } } b.t -= dt; b.bold = Math.max(0, b.bold - dt);
@@ -274,7 +289,7 @@ export class Sim {
     if (this.night && b.st !== 'flee' && b.st !== 'bite') { if (b.st === 'wall') { if (b.t <= -6 || !inside || safe && pf < 4) b.st = 'stalk'; } else if (d > 22) b.st = 'prowl'; else if (b.st === 'prowl') { b.st = 'stalk'; b.t = 3 + this.r() * 5; } }
     switch (b.st) {
       case 'prowl': tx = dx; tz = dz; sp = 3.1; break;
-      case 'stalk': { const ring = safe ? Math.max(11, 10.5) : 9; const k = clamp((d - ring) / 3, -1, 1); tx = dx * k - dz * b.dir * .9; tz = dz * k + dx * b.dir * .9; sp = 2.3 + Math.abs(k) * 1.5; b.watch = true; if (this.r() < dt * .15) b.dir *= -1; if (b.t <= 0 && (!safe || b.bold > 0) && this.beasts.filter(q => q.st === 'charge' || q.st === 'bite').length < (rise(this) ? 2 : 1)) { b.st = 'charge'; b.t = 6; this.emit({ t: 'growl', x: b.x, z: b.z }); } break; }
+      case 'stalk': { const ring = safe ? Math.max(11, 10.5) : 9; const k = clamp((d - ring) / 3, -1, 1); tx = dx * k - dz * b.dir * .9; tz = dz * k + dx * b.dir * .9; sp = 2.3 + Math.abs(k) * 1.5; b.watch = true; if (this.r() < dt * .15) b.dir *= -1; if (b.t <= 0 && (!safe || b.bold > 0) && this.beasts.filter(q => q.st === 'charge' || q.st === 'bite').length < Math.ceil(this.live.length / 2) + (rise(this) ? 1 : 0)) { b.st = 'charge'; b.t = 6; this.emit({ t: 'growl', x: b.x, z: b.z }); } break; }
       case 'charge': tx = dx; tz = dz; sp = b.big ? 6.6 : 7.1; if (safe) { b.st = 'stalk'; b.t = 4 + this.r() * 5; } else if (d < 2.1) { b.st = 'bite'; b.t = .42; this.emit({ t: 'lunge', x: b.x, z: b.z }); } else if (b.t <= 0) { b.st = 'stalk'; b.t = 3; } break;
       case 'bite': face(); if (b.t <= 0) { if (d < 2.7 && !this.blocked(b.x, b.z, p.x, p.z, p.y)) { this.hurt(p, (b.big ? 19 : 11) + Math.min(6, this.nights * 1.5), '獣に襲われた', b); } b.st = this.r() < .5 ? 'stalk' : 'charge'; b.t = 1.6 + this.r() * 2.2; if (b.bold > 0) { b.bold = 0; b.st = 'flee'; b.t = 2; } } break;
       case 'wall': { const s = this.structs.find(s => s.id === b.sid); if (!s) { b.st = 'charge'; b.t = 5; break; } const a = Math.atan2(b.x - s.x, b.z - s.z); b.yaw += Math.atan2(Math.sin(a - b.yaw), Math.cos(a - b.yaw)) * dt * 6; if ((b.stuck -= dt) <= 0) { b.stuck = 1.7; s.hp -= b.big ? 20 : 12; this.emit({ t: 'bash', id: s.id, x: s.x, y: s.y + 1, z: s.z }); if (s.hp <= 0) { this.breakStruct(s); b.st = 'charge'; b.t = 5; } } break; }
@@ -292,8 +307,8 @@ export class Sim {
   blocked(x0: number, z0: number, x1: number, z1: number, y: number) { for (let i = 1; i < 8; i++) { const x = x0 + (x1 - x0) * i / 8, z = z0 + (z1 - z0) * i / 8; let h = false; this.collide(x, z, y, .02, s => { if (s) h = true; }); if (h) return true; } return false; }
   // ---- 保存
   save() { return JSON.stringify({ v: 2, seed: this.seed, clock: this.clock, stage: this.stage, trust: this.trust, flags: this.flags, repair: this.repair, players: [...this.players.values()].map(p => ({ ...p, inv: undefined })), structs: this.structs, drops: this.drops, ns: [...this.ns].filter(([, s]) => s.back > this.clock), nid: this.nid, nights: this.nights }); }
-  static load(json: string) { const o = JSON.parse(json); if (o.v !== 1 && o.v !== 2 || !Number.isFinite(o.seed)) throw Error('bad save'); const s = new Sim(o.seed); for (const k of ['clock', 'stage', 'trust', 'flags', 'repair', 'structs', 'drops', 'nid', 'nights'] as const) (s as any)[k] = o[k]; for (const q of s.structs as any[]) if (q.k === 'fire' && !q.h) { q.h = H.newHearth(q.fuel ?? 0); delete q.fuel; } if (o.v === 1) { // 前の形式から移す
+  static load(json: string, make: (seed: number) => Sim = n => new Sim(n)) { const o = JSON.parse(json); if (o.v !== 1 && o.v !== 2 || !Number.isFinite(o.seed)) throw Error('bad save'); const s = make(o.seed); for (const k of ['clock', 'stage', 'trust', 'flags', 'repair', 'structs', 'drops', 'nid', 'nights'] as const) (s as any)[k] = o[k]; for (const q of s.structs as any[]) if (q.k === 'fire' && !q.h) { q.h = H.newHearth(q.fuel ?? 0); delete q.fuel; } if (o.v === 1) { // 前の形式から移す
       for (const d of s.drops as any[]) { d.items = Object.keys(d.inv).map(i => ({ u: s.uid(), i, n: d.inv[i], x: 0, y: 0, r: 0, d: ITEMS[i as Item].tool?.dur })); delete d.inv; }
       for (const p of o.players) { const inv = p.inv as Bag, dur = p.dur as Bag, held = p.held; delete p.dur; p.v = I.emptyInv(); p.sel = -1; p.mealT = 0; const rest: I.Stack[] = []; for (const i of (Object.keys(inv) as Item[]).sort((a, b) => ITEMS[b].size[0] * ITEMS[b].size[1] - ITEMS[a].size[0] * ITEMS[a].size[1])) { const d = ITEMS[i].tool ? dur[i] ?? ITEMS[i].tool!.dur : undefined, n = I.add(p.v, i, inv[i]!, s.uid, d); if (n) rest.push({ u: s.uid(), i, n, x: 0, y: 0, r: 0, d }); } if (rest.length) s.spill(p.x, p.z, rest); p.sel = p.v.eq.findIndex((q: I.Stack | null) => q?.i === held); }
-    } s.players = new Map(o.players.map((p: Player) => [p.id, p])); for (const p of s.players.values()) { for (const q of p.v.bag) if (!I.canTurn(q.i)) q.r = 0; s.recount(p); } s.ns = new Map(o.ns.map(([k, v]: any) => [k, { hp: v.hp, back: v.back ?? INF }])); return s; }
+    } s.players = new Map(o.players.map((p: Player) => [p.id, p])); for (const p of s.players.values()) { p.down ??= 0; p.tired ??= false; p.rest ??= 0; for (const q of p.v.bag) if (!I.canTurn(q.i)) q.r = 0; s.recount(p); } s.ns = new Map(o.ns.map(([k, v]: any) => [k, { hp: v.hp, back: v.back ?? INF }])); return s; }
 }
