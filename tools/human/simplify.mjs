@@ -1,0 +1,3 @@
+// 面を減らす。標準入力: 点数, 面の番号数, 目標, 位置(f32), 番号(u32)
+import { MeshoptSimplifier as S } from 'meshoptimizer'; import { readFileSync, writeFileSync } from 'node:fs';
+const b = readFileSync(0), h = new Uint32Array(b.buffer.slice(b.byteOffset, b.byteOffset + 12)), P = new Float32Array(b.buffer.slice(b.byteOffset + 12, b.byteOffset + 12 + h[0] * 12)), I = new Uint32Array(b.buffer.slice(b.byteOffset + 12 + h[0] * 12)); await S.ready; const [r, e] = S.simplify(I, P, 3, h[2] * 3, .02); console.error('面', I.length / 3, '→', r.length / 3, 'ずれ', e.toFixed(4)); process.stdout.write(Buffer.from(r.buffer, r.byteOffset, r.byteLength));

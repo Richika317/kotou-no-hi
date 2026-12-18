@@ -1,0 +1,33 @@
+// 設定の項目と画面。ここに1行足せば、設定が1つ増える
+import { $, el } from './ui.ts';
+import { store } from '../store.ts';
+export const DEF = { q: 'mid' as 'low' | 'mid' | 'high', fov: 66, bri: 1, shake: true, fps: false, s: 1, inv: false, tog: false, left: false, btn: 1, v: .8, vs: 1, va: 1, ui: 1, dot: true, hint: true, names: true, keys: {} as Record<string, string> };
+export type Opt = typeof DEF;
+type Row = { k: keyof Opt; t: string; on?: 'pc' | 'touch'; note?: string } & ({ sel: [string, string][] } | { min: number; max: number; step: number; f?: (v: number) => string } | { sw: true });
+const pct = (v: number) => Math.round(v * 100) + '%';
+const TABS: [string, Row[]][] = [
+  ['画面', [{ k: 'q', t: '画質', sel: [['low', '低（軽い）'], ['mid', '中'], ['high', '高（きれい）']] }, { k: 'fov', t: '視野の広さ', min: 55, max: 95, step: 1, f: v => v + '°' }, { k: 'bri', t: '明るさ', min: .7, max: 1.6, step: .05, f: pct }, { k: 'shake', t: '画面の揺れ', sw: true }, { k: 'fps', t: 'なめらかさ（FPS）を出す', sw: true }]],
+  ['操作', [{ k: 's', t: '視点の速さ', min: .3, max: 2.5, step: .1, f: pct }, { k: 'inv', t: '上下の視点を逆にする', sw: true }, { k: 'tog', t: '走る：1回押すと走り続ける', sw: true, on: 'pc' }, { k: 'btn', t: 'ボタンの大きさ', min: .8, max: 1.35, step: .05, f: pct, on: 'touch' }, { k: 'left', t: '左右を入れ替える', sw: true, on: 'touch' }]],
+  ['音', [{ k: 'v', t: '全体', min: 0, max: 1, step: .05, f: pct }, { k: 'vs', t: '効果音', min: 0, max: 1, step: .05, f: pct }, { k: 'va', t: '風と波', min: 0, max: 1, step: .05, f: pct }]],
+  ['表示', [{ k: 'ui', t: '文字と部品の大きさ', min: .85, max: 1.3, step: .05, f: pct }, { k: 'dot', t: '真ん中の点', sw: true }, { k: 'hint', t: '「拾う」などの案内', sw: true }, { k: 'names', t: '仲間の名前', sw: true }]],
+];
+/** 元のキー → 説明。元のキーは main.ts の中で使う名前 */
+const ACT: [string, string][] = [['KeyW', '前へ'], ['KeyS', '後ろへ'], ['KeyA', '左へ'], ['KeyD', '右へ'], ['ShiftLeft', '走る'], ['Space', '跳ぶ'], ['KeyE', '拾う・話す・使う'], ['Tab', '持ち物'], ['KeyC', '作る'], ['KeyB', '建築モード'], ['KeyF', '食べる'], ['KeyR', '向きを変える'], ['KeyP', 'メニュー']];
+const NAME: Record<string, string> = { Space: 'スペース', ShiftLeft: '左Shift', ShiftRight: '右Shift', ControlLeft: '左Ctrl', ControlRight: '右Ctrl', AltLeft: '左Alt', AltRight: '右Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Backquote: '半角/全角', CapsLock: 'CapsLock' };
+export const keyName = (c: string) => NAME[c] ?? c.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'テンキー');
+/** 押されたキーを、元のキーの名前に直す。別の動作に取られたキーは効かない */
+export function canon(o: Opt, code: string) { for (const [k] of ACT) if (o.keys[k] === code) return k; return o.keys[code] ? '' : code; }
+export function clean(x: any): Opt { const o: any = { ...DEF, keys: {} }; if (x && typeof x === 'object') for (const k of Object.keys(DEF) as (keyof Opt)[]) if (k === 'keys') { for (const [a] of ACT) if (typeof x.keys?.[a] === 'string') o.keys[a] = x.keys[a]; } else if (typeof x[k] === typeof DEF[k]) o[k] = x[k]; for (const [, rows] of TABS) for (const r of rows) { if ('min' in r) o[r.k] = Math.min(r.max, Math.max(r.min, +o[r.k] || 0)); if ('sel' in r && !r.sel.some(s => s[0] === o[r.k])) o[r.k] = DEF[r.k]; } return o; }
+export class Settings {
+  tab = 0; o: Opt; key: string; apply: (k: keyof Opt | '') => void; wait: string | null = null; touch: () => boolean;
+  constructor(o: Opt, key: string, touch: () => boolean, apply: (k: keyof Opt | '') => void) { this.o = o; this.key = key; this.apply = apply; this.touch = touch; this.draw(); addEventListener('keydown', e => { if (!this.wait) return; e.preventDefault(); e.stopImmediatePropagation(); const k = this.wait; this.wait = null; if (e.code !== 'Escape' && !/^(Digit|F\d|Meta)/.test(e.code)) { const old = this.o.keys[k] ?? k, other = ACT.find(([a]) => a !== k && (this.o.keys[a] ?? a) === e.code); this.put(k, e.code); if (other) this.put(other[0], old); this.save('keys'); } this.draw(); }, true); }
+  put(a: string, c: string) { if (a === c) delete this.o.keys[a]; else this.o.keys[a] = c; }
+  save(k: keyof Opt | '') { store.set(this.key, JSON.stringify(this.o)); this.apply(k); }
+  draw() {
+    const B = $('setb'), t = this.touch(), o = this.o as any; B.replaceChildren(); const bar = el('div', 'stabs'); bar.setAttribute('role', 'tablist'); TABS.forEach(([n], i) => { const b = el('button', '', n); b.id = 'st' + i; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(i === this.tab)); b.onclick = () => { this.tab = i; this.wait = null; this.draw(); $('st' + i).focus({ preventScroll: true }); }; bar.append(b); }); B.append(bar);
+    for (const r of TABS[this.tab][1]) { if (r.on && (r.on === 'touch') !== t) continue; const R = el('div', 'row'), id = 's_' + r.k; if ('sw' in r) { const l = el('span', '', r.t), b = el('button', 'tg'); l.id = id + 'l'; b.id = id; b.setAttribute('role', 'switch'); b.setAttribute('aria-labelledby', l.id); b.setAttribute('aria-checked', String(o[r.k])); b.onclick = () => { o[r.k] = !o[r.k]; b.setAttribute('aria-checked', String(o[r.k])); this.save(r.k); }; R.append(l, b); } else { const l = el('label', '', r.t) as HTMLLabelElement; l.htmlFor = id; R.append(l); if ('sel' in r) { const s = el('select') as unknown as HTMLSelectElement; s.id = id; for (const [v, n] of r.sel) s.add(new Option(n, v, false, v === o[r.k])); s.onchange = () => { o[r.k] = s.value; this.save(r.k); }; R.append(s); } else { const i = el('input') as unknown as HTMLInputElement, w = el('div', 'rng'), n = el('b', '', (r.f ?? String)(o[r.k])); Object.assign(i, { type: 'range', id, min: r.min, max: r.max, step: r.step }); i.value = o[r.k]; i.oninput = () => { o[r.k] = +i.value; n.textContent = (r.f ?? String)(o[r.k]); this.save(r.k); }; w.append(i, n); R.append(w); } } B.append(R); }
+    if (this.tab === 0 && document.fullscreenEnabled) { const b = el('button', 'btn', document.fullscreenElement ? '全画面をやめる' : '全画面にする'); b.id = 'sFull'; b.onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).then(() => this.draw(), () => { b.textContent = 'この画面では全画面にできない'; }); }; B.append(b); }
+    if (this.tab === 1 && !t) { B.append(el('p', 'sh', 'キーの割り当て（押してから、使いたいキーを押す）')); const G = el('div', 'kg'); for (const [k, n] of ACT) { const b = el('button', this.wait === k ? 'on' : '', `<span>${n}</span><kbd>${this.wait === k ? '押す…' : keyName(this.o.keys[k] ?? k)}</kbd>`); b.id = 'k_' + k; b.onclick = () => { this.wait = this.wait === k ? null : k; this.draw(); $('k_' + k).focus({ preventScroll: true }); }; G.append(b); } B.append(G); }
+    const d = el('button', 'btn sub', '最初の設定に戻す'); d.id = 'sDef'; d.onclick = () => { const q = this.o.q; Object.assign(this.o, DEF, { keys: {}, q }); this.save(''); this.draw(); d.textContent = '戻しました'; }; B.append(d);
+  }
+}

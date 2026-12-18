@@ -2,3 +2,5 @@ node_modules/
 dist/
 shots/
 .DS_Store
+tools/human/out
+__pycache__

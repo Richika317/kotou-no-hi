@@ -42,5 +42,7 @@ npm run e2e      # 本物のキーと指の操作、3人での通信の確認（
 ## 素材
 
 - 写真と立体の素材：[Poly Haven](https://polyhaven.com/)（CC0）。`tools/photo.py`、`tools/mesh.mjs`、`tools/ship.mjs` で軽くしたものを入れています
+- 人と獣の体：[MakeHuman](https://static.makehumancommunity.org/)（CC0）の人体から、`tools/human/` で作っています
+- 人の動き：[CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/)（自由に利用可。NSF EIA-0196217 の助成で作られたもの）。BVH への変換は Bruce Hahne
 - 題字：[Yuji Boku](https://github.com/Kinutafontfactory/Yuji) の字形（SIL Open Font License）
 - 音：すべてその場で合成
