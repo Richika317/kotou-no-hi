@@ -1,0 +1,31 @@
+{
+  "name": "kotou",
+  "version": "0.1.0",
+  "description": "孤島の灯：ブラウザで遊ぶオープンワールドクラフトサバイバル",
+  "scripts": {
+    "dev": "node tools/build.mjs --dev",
+    "build": "node tools/build.mjs",
+    "test": "node --test --test-reporter=spec test/sim.test.ts",
+    "check": "tsc -p .",
+    "e2e": "npm run build && node tools/e2e.mjs"
+  },
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@fontsource/yuji-boku": "^5.3.2",
+    "@fontsource/yuji-syuku": "^5.3.2",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@types/three": "^0.187.0",
+    "esbuild": "^0.28.2",
+    "meshoptimizer": "^1.3.0",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^7.0.2"
+  }
+}

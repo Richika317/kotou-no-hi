@@ -1,0 +1,49 @@
+export const SC = {
+  pre: `const go=()=>{if(G.ui.open==='title'){G.go(true);}else G.ui.show('');if(G.cam.fov!==66){G.cam.fov=66;G.cam.updateProjectionMatrix()}G.camFn=undefined;};const H=(x,z)=>T.ground(x,z,99);
+const at=(x,z,yaw,pitch=0)=>{P.x=x;P.z=z;P.y=H(x,z);G.look(yaw,pitch);for(let i=0;i<3;i++)G.frame(.3,false);};
+const toward=(x,z,tx,tz,pitch=0)=>at(x,z,Math.atan2(-(tx-x),-(tz-z)),pitch);
+const rv=(x,z,a)=>[x*Math.cos(a)+z*Math.sin(a),-x*Math.sin(a)+z*Math.cos(a)];const spot=(s,x,z)=>{const r=rv(x,z,s.yaw);return[s.x+r[0],s.z+r[1]]};const settle=()=>{for(let i=0;i<14;i++)G.frame(.2,false);document.getElementById('msg').classList.remove('on')}`,
+  title: `for(let i=0;i<8;i++)G.frame(.25,false)`,
+  tset: `document.getElementById('bSet').click();G.frame(.1,false)`, tone: `G.ui.title();document.getElementById('bOne').click()`, thow: `G.ui.title();document.getElementById('bHow').click()`, tback:`G.ui.title()`,
+  beach: `go();T.clock=150;at(T.w.start.x,T.w.start.z,T.w.start.yaw+Math.PI*.55,.02);settle()`,
+  inland: `go();T.clock=200;at(T.w.start.x,T.w.start.z,T.w.start.yaw,.05);settle()`,
+  forest: `go();T.clock=260;{let b=null,bd=1e9;for(const n of T.w.nodes)if(n.t==='pine'){const c=T.w.nodes.filter(m=>(m.t==='pine')&&Math.hypot(m.x-n.x,m.z-n.z)<16).length;if(-c<bd){bd=-c;b=n}}at(b.x+1.6,b.z+1.6,.6,.03)}settle()`,
+  hut: `go();T.clock=330;{const[a,b]=spot(T.w.hut,-3.5,11);toward(a,b,T.elder.x-1,T.elder.z-1,.04)}settle()`,
+  elder: `go();T.clock=330;{const e=T.elder;const[a,b]=spot(T.w.hut,-.2,7.1);toward(a,b,e.x,e.z,-.18)}settle()`,
+  light: `go();T.clock=640;{const[a,b]=spot(T.w.light,9,-15);toward(a,b,T.w.light.x,T.w.light.z,.28)}settle()`,
+  wreck: `go();T.clock=420;{const[a,b]=spot(T.w.wreck,8,9);toward(a,b,T.w.wreck.x,T.w.wreck.z,-.03)}settle()`,
+  tools: `go();T.clock=300;T.setInv(P,{axe:1,pick:1,spear:1,torch:1,hammer:1});T.cmd('me',{t:'hold',i:window.TL||'axe'});at(T.w.start.x,T.w.start.z,T.w.start.yaw+.6,-.05);settle()`,
+};
+Object.assign(SC, {
+  face: `go();T.clock=330;{const e=T.elder;const[a,b]=spot(T.w.hut,.5,6.0);toward(a,b,e.x,e.z,-.1);settle();G.camFn=c=>{c.fov=30;c.rotation.x=-.16;c.updateProjectionMatrix();};for(let i=0;i<10;i++)G.frame(.2,false)}`,
+  night: `go();T.clock=720+120;T.setInv(P,{torch:1,spear:1});{const s=T.w.start;at(s.x,s.z,0);P.pitch=-.7;T.give(P,'stone',9);T.give(P,'stick',9);G.look(1,-.6);G.frame(.05,false);T.cmd('me',{t:'build',k:'fire',turn:0});const f=T.structs[0];toward(f.x+2.2,f.z+2.4,f.x,f.z,-.12);T.cmd('me',{t:'hold',i:'spear'})}settle()`,
+  beasts: `go();T.beasts=[];T.clock=720+150;P.hp=100;{const f=T.structs[0];const dx=-Math.sin(1),dz=-Math.cos(1);for(const[k,o,st] of [[5.5,-1.2,'stalk'],[7,1.6,'stalk'],[12,.2,'prowl']]){T.beasts.push({id:900+k*10,x:f.x+dx*k+dz*o,z:f.z+dz*k-dx*o,yaw:1+3.14,hp:40,st,t:9,bold:0,dir:1,spd:2,stuck:0,big:k>6,watch:true})}toward(f.x-dx*2.4,f.z-dz*2.4,f.x+dx*5,f.z+dz*5,-.06)}for(let i=0;i<3;i++)G.frame(.05,false);document.getElementById('msg').classList.remove('on')`,
+  beastday: `go();T.clock=400;T.beasts=[];{const s=T.w.start;toward(s.x,s.z,s.x-9,s.z,-.12);T.beasts=[{id:951,x:s.x-4,z:s.z-.5,yaw:.5,hp:40,st:'stalk',t:99,bold:0,dir:1,spd:2,stuck:0,big:false,watch:true}]}G.frame(.02,false);G.frame(.02,false)`,
+  house: `go();T.clock=560;T.beasts=[];T.stage=2;T.setInv(P,{pack:1,wood:60,fiber:60,hammer:1});{let f;const s=T.w.hut;for(let i=0;i<900&&!f;i++){const a=i*.7,d=16+i*.05;at(s.x+Math.cos(a)*d,s.z+Math.sin(a)*d,a,-.7);if(T.snap('floor',P,0).ok)f=T.cmd('me',{t:'build',k:'floor',turn:0})}P.y=f.y;const bl=(k,e,t)=>{P.x=f.x;P.z=f.z;P.yaw=f.rot+e*Math.PI/2+Math.PI;P.pitch=-.75;return T.cmd('me',{t:'build',k,turn:t||0})};bl('door',0);bl('wall',1);bl('wall',2);bl('wall',3);bl('roof',0,0);window.F=f;T.structs.find(q=>q.k==='door').open=true;const[a,b]=rv(3.5,6.5,f.rot);toward(f.x+a,f.z+b,f.x,f.z,.02);T.setInv(P,{spear:1})}settle()`,
+  build: `go();T.clock=560;T.beasts=[];T.stage=2;T.setInv(P,{wood:20,fiber:20,hammer:1});T.cmd('me',{t:'hold',i:'hammer'});{const f=window.F;const[a,b]=rv(5.2,-1,f.rot);toward(f.x+a,f.z+b,f.x+rv(1.5,0,f.rot)[0],f.z+rv(1.5,0,f.rot)[1],-.3);G.startBuild('floor')}settle()`,
+  inv: `go();T.setInv(P,{wood:12,fiber:8,stone:9,stick:5,hammer:1,axe:1,shell:3,berry:4,cshell:2,resin:2,hide:1,fang:1});T.stage=2;G.toggleInv()`,
+  lit: `G.ui.show('');T.stage=8;T.clock=720+110;T.beasts=[];T.setInv(P,{torch:1});T.cmd('me',{t:'hold',i:'torch'});{const[a,b]=spot(T.w.light,4,-13);toward(a,b,T.w.light.x,T.w.light.z,.62)}settle()`,
+  sunset: `go();T.clock=690;at(T.w.start.x,T.w.start.z,T.w.start.yaw+.9,.03);{const s=G.U.uSun.value;G.frame(.1,false);G.look(Math.atan2(-s.x,-s.z)+.2,.05)}settle()`,
+});
+Object.assign(SC, { litfar: `go();T.stage=8;T.clock=720+130;T.beasts=[];T.setInv(P,{});T.cmd('me',{t:'hold',n:-1});{const s=T.w.start;toward(s.x,s.z,T.w.light.x,T.w.light.z,.08)}settle()`,
+ tri: `go();T.clock=300;{const i=G.gl.info;i.autoReset=false;const w=T.w.hut;toward(w.x+14,w.z+6,0,0,0);i.reset();G.frame(.016);window.R=[i.render.calls,i.render.triangles];i.autoReset=true}`,
+ fire: `go();T.clock=600;const f=T.structs.find(q=>q.k==='fire');T.setInv(P,{stick:4,wood:2,shell:2,mush:1});toward(f.x+1.6,f.z+1,f.x,f.z,-.6);G.frame(.05,false);G.use()`,
+ spear: `go();T.clock=330;T.setInv(P,{spear:1});T.cmd('me',{t:'hold',i:'spear'});at(T.w.start.x,T.w.start.z,T.w.start.yaw+.6,-.05);settle()` });
+Object.assign(SC, { moon: `go();T.stage=8;T.clock=720+130;T.beasts=[];T.setInv(P,{});T.cmd('me',{t:'hold',n:-1});{const m=G.U.uMoon.value;G.frame(.1,false);at(T.w.start.x,T.w.start.z,Math.atan2(-m.x,-m.z),Math.asin(m.y)-.12)}settle()` });
+
+const FULL="T.setInv(P,{pack:1,axe:1,spear:1,hammer:1,coat:1,torch:2,wood:24,stone:14,stick:9,berry:13,hide:4,fang:2,cshell:5,shell:3,resin:4,fiber:33,bandage:3,mush:2});P.v.eq[0].d=22;T.cmd('me',{t:'mv',from:{k:'bag',u:P.v.bag.find(q=>q.i==='cshell').u},to:{k:'meal'}});T.cmd('me',{t:'sort'});T.cmd('me',{t:'hold',n:0});";
+Object.assign(SC,{
+ hud:`go();T.clock=430;T.stage=2;T.beasts=[];${FULL}{const w=T.w.hut;toward(w.x+14,w.z+6,0,0,0)}settle();G.on({t:'get',i:'wood',n:2});G.on({t:'get',i:'berry',n:3})`,
+ bag:`go();T.stage=2;${FULL}G.ui.sel={k:'bag',u:P.v.bag.find(q=>q.i==='hide').u};G.toggleInv('bag')`,
+ pouch:`go();T.stage=1;T.setInv(P,{axe:1,pick:1,wood:12,stone:7,stick:6,berry:5,fiber:8});G.ui.sel=null;G.toggleInv('bag')`,
+ craft:`go();T.stage=2;${FULL}G.ui.pick='pan';G.toggleInv('craft')`, bld:`go();T.clock=560;T.beasts=[];T.stage=2;{let f;const s=T.w.hut;for(let i=0;i<900&&!f;i++){const a=i*.7,d=16+i*.05;at(s.x+Math.cos(a)*d,s.z+Math.sin(a)*d,a,-.7);T.setInv(P,{pack:1,wood:60,fiber:60});if(T.snap('floor',P,0).ok)f=T.cmd('me',{t:'build',k:'floor',turn:0})}window.F=f;T.setInv(P,{pack:1,wood:24,fiber:13,stone:3});const[a,b]=rv(.6,5.2,f.rot);toward(f.x+a,f.z+b,f.x,f.z+0,-.3);G.startBuild('wall')}settle()`, bld2:`go();{const f=window.F;T.structs.push({id:77,k:'wall',x:f.x+rv(0,1.5,f.rot)[0],y:f.y,z:f.z+rv(0,1.5,f.rot)[1],rot:f.rot,hp:40,key:''});const[a,b]=rv(.6,5.2,f.rot);toward(f.x+a,f.z+b,f.x,f.z,-.1);G.startBuild('scrap')}settle()`,
+ say:`go();T.stage=0;T.clock=330;{const e=T.elder;const[a,b]=spot(T.w.hut,.2,7.4);toward(a,b,e.x,e.z,-.12);settle();G.ui.talk('a4')}`,
+ firep:`go();T.clock=600;T.setInv(P,{stone:5,stick:4});P.pitch=-.6;G.look(1,-.6);G.frame(.02,false);if(!T.structs.some(q=>q.k==='fire'))T.cmd('me',{t:'build',k:'fire',turn:0});const f=T.structs.find(q=>q.k==='fire');toward(f.x+1.6,f.z+1,f.x,f.z,-.6);T.setInv(P,{pack:1,axe:1,stick:14,wood:12,shell:7,mush:5,berry:8,stone:9,pan:1,pot:1});f.h.is=[{i:'shell',n:3},null];f.h.os=['cshell',null];f.h.fs=[{i:'stick',n:6},null];f.h.on=true;f.h.fuel=60;f.h.prog=5;G.frame(.05,false);G.use()`,
+ pan:`go();T.clock=600;T.setInv(P,{stone:5,stick:4});P.pitch=-.6;G.look(1,-.6);G.frame(.02,false);if(!T.structs.some(q=>q.k==='fire'))T.cmd('me',{t:'build',k:'fire',turn:0});const f=T.structs.find(q=>q.k==='fire');toward(f.x+1.6,f.z+1,f.x,f.z,-.6);T.setInv(P,{pack:1,wood:12,shell:7,mush:5,berry:8,pot:1});f.h.ck='pan';f.h.is=[{i:'shell',n:4},{i:'mush',n:3},null];f.h.os=['saute','saute','sauce','fry',null,null];f.h.fs=[{i:'wood',n:6},null];f.h.on=true;f.h.fuel=90;f.h.prog=8;G.frame(.05,false);G.use()`,
+ pot:`go();T.clock=600;T.setInv(P,{stone:5,stick:4});P.pitch=-.6;G.look(1,-.6);G.frame(.02,false);if(!T.structs.some(q=>q.k==='fire'))T.cmd('me',{t:'build',k:'fire',turn:0});const f=T.structs.find(q=>q.k==='fire');toward(f.x+1.6,f.z+1,f.x,f.z,-.6);f.h.ck='pot';f.h.is=[{i:'shell',n:4},{i:'mush',n:3},{i:'berry',n:6},null];f.h.os=['stew','stew','soup','soup','jam',null,null,null,null,null];f.h.on=true;f.h.fuel=90;G.frame(.05,false);G.use()`,
+ potw:`go();{const f=T.structs.find(q=>q.k==='fire');toward(f.x+1.3,f.z+.8,f.x,f.z,-.72)}settle()`,
+ die:`go();T.clock=600;T.hurt(P,999,'獣に襲われた');for(let i=0;i<9;i++)G.frame(.2,false)`, pause:`P.dead=false;P.hp=80;go();G.ui.show('menu')`});
+
+Object.assign(SC,{ rocks:`go();T.clock=300;P.held=null;{let b=null,q=-1;for(const n of T.w.nodes)if(n.t==='boulder'&&n.y>.6&&n.y<9){const c=T.w.nodes.filter(m=>m.t==='boulder'&&Math.hypot(m.x-n.x,m.z-n.z)<13).length+n.s;if(c>q){q=c;b=n}}toward(b.x+b.s+3,b.z+3,b.x,b.z,-.1)}settle()`, chest:`go();T.clock=400;{const c=T.chest;toward(c.x+1.9,c.z+1.3,c.x,c.z,-.45)}settle()`, meadow:`go();T.clock=230;{let b=null,q=-1;for(const n of T.w.nodes)if(n.t==='tall'&&n.y>3){const c=T.w.nodes.filter(m=>m.t==='tall'&&Math.hypot(m.x-n.x,m.z-n.z)<18).length;if(c>q){q=c;b=n}}at(b.x+3,b.z+3,.7,-.08)}settle()` });
+
+Object.assign(SC,{ ship1:`go();T.clock=250;P.held=null;{const[a,b]=spot(T.w.wreck,13,13);toward(a,b,T.w.wreck.x,T.w.wreck.z,.02)}settle()`, ship2:`go();T.clock=650;{const[a,b]=spot(T.w.wreck,15,1.5);toward(a,b,...spot(T.w.wreck,0,0),.06)}settle()`, ship3:`go();T.clock=420;{const[a,b]=spot(T.w.wreck,-19,9);toward(a,b,T.w.wreck.x,T.w.wreck.z,.04)}settle()`});
