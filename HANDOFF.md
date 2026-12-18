@@ -61,7 +61,7 @@
 ```
 npm ci
 npm run check
-npm test              # 38件。島を何度も作るので3分ほどかかる
+npm test              # 38件。島を何度も作るので3〜6分かかる
 npm run e2e           # 本物のキーと指、3人の通信。Chrome が必要
 npm run build && node tools/shot.mjs l_snow c_meadow   # 景色や主を shots/ に撮る
 node tools/ui.mjs     # 画面を PC とスマホの大きさで撮る
@@ -82,7 +82,7 @@ Chrome の場所が `/usr/bin/google-chrome` でないときは、`CHROME=場所
 - **`w.nodes`**：島じゅうの物を作るので重い処理です。ゲーム中は `w.node(id)` と `near()` を使います
 - **通信**：送る中身を変えたら、`net.ts` の `VER` と `PRE` の数字を両方上げます
 - **通信が動く場所**：公開ページでは動きます。Claude のアーティファクトの中では、通信が止められていて1人用だけです
-- **火の見た目の id**：`index.html` の id が重なると、別の場所に文字が出ます。前に1度起きました
+- **画面の部品の id**：`index.html` の id が重なると、別の場所に文字が出ます。前に1度起きました
 - **道具の向き**：斧などの刃は、形を作る時点で前を向いています。`main.ts` で回すと横で叩きます
 - **動物の絵**：上下が逆なので `beasts.ts` で `1 - v` にしています
 - **シェーダー**：`SKY` に入っている関数と同じ名前を作ると、画面が真っ黒になります。`shot.mjs` がエラーを出します
